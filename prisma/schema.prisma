@@ -1,0 +1,248 @@
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id                  String         @id @default(uuid())
+  email               String         @unique
+  password            String
+  fullName            String
+  role                UserRole       @default(CUSTOMER)
+  phone               String?
+  verified            Boolean        @default(false)
+  avatar              String?
+  address             String?        @db.Text
+  city                String?
+  province            String?
+  zipCode             String?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+  deletedAt           DateTime?
+
+  vehicles            Vehicle[]      @relation("OwnerVehicles")
+  bookings            Booking[]      @relation("CustomerBookings")
+  driverBookings      Booking[]      @relation("DriverBookings")
+  reviews             Review[]       @relation("UserReviews")
+  notifications       Notification[] @relation("UserNotifications")
+  documents           Document[]     @relation("UserDocuments")
+  verifiedDocuments   Document[]     @relation("DocumentVerifications")
+
+  @@index([email])
+  @@index([role])
+  @@index([createdAt])
+  @@map("users")
+}
+
+enum UserRole {
+  CUSTOMER
+  OWNER
+  ADMIN
+  DRIVER
+}
+
+model Vehicle {
+  id            String      @id @default(uuid())
+  ownerId       String
+  name          String
+  type          VehicleType
+  capacity      Int
+  transmission  Transmission @default(AUTOMATIC)
+  plate         String      @unique
+  chassis       String?
+  engine        String?
+  year          Int
+  color         String?
+  pricePerDay   Decimal     @db.Decimal(12, 2)
+  pricePerWeek  Decimal?    @db.Decimal(12, 2)
+  pricePerMonth Decimal?    @db.Decimal(12, 2)
+  status        VehicleStatus @default(ACTIVE)
+  description   String?     @db.Text
+  features      Json?       // JSON array of strings
+  images        Json?       // JSON array of image URLs
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  deletedAt     DateTime?
+
+  owner         User        @relation("OwnerVehicles", fields: [ownerId], references: [id], onDelete: Cascade)
+  bookings      Booking[]
+  reviews       Review[]
+
+  @@index([ownerId])
+  @@index([status])
+  @@index([type])
+  @@index([pricePerDay])
+  @@map("vehicles")
+}
+
+enum VehicleType {
+  SEDAN
+  SUV
+  MINIVAN
+  TRUCK
+  LUXURY
+}
+
+enum Transmission {
+  MANUAL
+  AUTOMATIC
+}
+
+enum VehicleStatus {
+  ACTIVE
+  INACTIVE
+  MAINTENANCE
+}
+
+model Booking {
+  id                 String         @id @default(uuid())
+  customerId         String
+  vehicleId          String
+  startDate          DateTime
+  endDate            DateTime
+  pickupLocation     String?
+  dropoffLocation    String?
+  driverId           String?
+  totalPrice         Decimal        @db.Decimal(12, 2)
+  insuranceAmount    Decimal        @default(0) @db.Decimal(12, 2)
+  addOnsCost         Decimal        @default(0) @db.Decimal(12, 2)
+  status             BookingStatus  @default(PENDING_PAYMENT)
+  paymentStatus      PaymentStatus  @default(PENDING)
+  notes              String?        @db.Text
+  cancellationReason String?        @db.Text
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  cancelledAt        DateTime?
+
+  customer           User           @relation("CustomerBookings", fields: [customerId], references: [id], onDelete: Cascade)
+  vehicle            Vehicle        @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  driver             User?          @relation("DriverBookings", fields: [driverId], references: [id], onDelete: SetNull)
+  payment            Payment?
+  review             Review?
+
+  @@index([customerId])
+  @@index([vehicleId])
+  @@index([driverId])
+  @@index([status])
+  @@index([startDate])
+  @@index([endDate])
+  @@map("bookings")
+}
+
+enum BookingStatus {
+  PENDING_PAYMENT
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  REFUNDED
+}
+
+model Payment {
+  id             String        @id @default(uuid())
+  bookingId      String        @unique
+  amount         Decimal       @db.Decimal(12, 2)
+  method         PaymentMethod
+  provider       String?
+  transactionId  String?       @unique
+  status         PaymentStatus @default(PENDING)
+  reference      String?
+  failureReason  String?       @db.Text
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  paidAt         DateTime?
+
+  booking        Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+  @@index([status])
+  @@index([transactionId])
+  @@map("payments")
+}
+
+enum PaymentMethod {
+  CARD
+  TRANSFER
+  EWALLET
+  OTHER
+}
+
+model Review {
+  id            String   @id @default(uuid())
+  bookingId     String   @unique
+  reviewerId    String
+  vehicleId     String
+  ownerId       String
+  rating        Int
+  comment       String?  @db.Text
+  cleanliness   Int?
+  condition     Int?
+  communication Int?
+  punctuality   Int?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  booking       Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  reviewer      User     @relation("UserReviews", fields: [reviewerId], references: [id], onDelete: Cascade)
+  vehicle       Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@index([vehicleId])
+  @@index([ownerId])
+  @@index([rating])
+  @@map("reviews")
+}
+
+model Notification {
+  id         String   @id @default(uuid())
+  userId     String
+  type       String
+  title      String?
+  message    String   @db.Text
+  relatedId  String?
+  read       Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  readAt     DateTime?
+
+  user       User     @relation("UserNotifications", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([read])
+  @@map("notifications")
+}
+
+model Document {
+  id              String       @id @default(uuid())
+  userId          String
+  type            DocumentType
+  url             String       @db.VarChar(500)
+  verified        Boolean      @default(false)
+  expiryDate      DateTime?
+  verifiedBy      String?
+  rejectionReason String?      @db.Text
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  deletedAt       DateTime?
+
+  user            User         @relation("UserDocuments", fields: [userId], references: [id], onDelete: Cascade)
+  verifier        User?        @relation("DocumentVerifications", fields: [verifiedBy], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([verified])
+  @@map("documents")
+}
+
+enum DocumentType {
+  ID_CARD
+  DRIVING_LICENSE
+  VEHICLE_LICENSE
+  INSURANCE
+}
